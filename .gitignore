@@ -222,3 +222,16 @@ __marimo__/
 .streamlit/secrets.toml
 config.bat
 node_modules
+
+# Local virtual environment & Spark Ivy cache
+.venv/
+.ivy2/
+
+# Hudi Data Lakehouse outputs (keep .gitkeep)
+data/bronze/*
+!data/bronze/.gitkeep
+data/silver/*
+!data/silver/.gitkeep
+data/gold/*
+!data/gold/.gitkeep
+data/_checkpoints/
