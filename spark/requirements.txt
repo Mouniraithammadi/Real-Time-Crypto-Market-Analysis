@@ -1,0 +1,4 @@
+pyspark==3.4.1
+kafka-python==2.0.2
+numpy>=1.24.0
+pandas>=2.0.0
