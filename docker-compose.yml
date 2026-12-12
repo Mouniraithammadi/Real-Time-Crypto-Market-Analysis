@@ -1,3 +1,25 @@
+# Shared local Spark runtime. No Docker socket or external Spark cluster required.
+x-runtime: &runtime
+  build:
+    context: ./airflow/dags
+    dockerfile_inline: |
+      FROM eclipse-temurin:17-jre-jammy AS java
+      FROM apache/airflow:2.10.5-python3.11
+      COPY --from=java /opt/java/openjdk /opt/java/openjdk
+      ENV JAVA_HOME=/opt/java/openjdk
+      USER root
+      RUN mkdir -p /opt/airflow/state && chown airflow:root /opt/airflow/state
+      USER airflow
+      RUN pip install --no-cache-dir pyspark==3.4.1 psycopg2-binary==2.9.10
+  networks: [crypto-net]
+  restart: unless-stopped
+
+x-lake: &lake
+  LAKE_PATH: /opt/spark/work-dir/data
+  TZ: UTC
+  SPARK_LOCAL_IP: 127.0.0.1
+  PYSPARK_PYTHON: python
+
 services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.5.0
@@ -7,6 +29,11 @@ services:
       ZOOKEEPER_TICK_TIME: 2000
     ports:
       - "2181:2181"
+    healthcheck:
+      test: ["CMD-SHELL", "cub zk-ready localhost:2181 5"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
     networks:
       - crypto-net
 
@@ -14,7 +41,8 @@ services:
     image: confluentinc/cp-kafka:7.5.0
     container_name: kafka
     depends_on:
-      - zookeeper
+      zookeeper:
+        condition: service_healthy
     ports:
       - "9092:9092"
     environment:
@@ -38,6 +66,9 @@ services:
     image: apache/spark:3.4.1
     container_name: spark
     user: root
+    configs:
+      - source: hudi-lock
+        target: /etc/hudi/conf/hudi-defaults.conf
     working_dir: /opt/spark/work-dir
     command: ["tail", "-f", "/dev/null"]
     depends_on:
@@ -61,8 +92,133 @@ services:
     networks:
       - crypto-net
 
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: crypto
+      POSTGRES_USER: crypto
+      POSTGRES_PASSWORD: ${CRYPTO_DB_PASSWORD:-crypto_local}
+    volumes:
+      - crypto-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crypto -d crypto"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks: [crypto-net]
+
+  airflow:
+    <<: *runtime
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      <<: *lake
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/state/airflow.db
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: utc
+      ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+      SYMBOLS: ${SYMBOLS:-BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT}
+    configs:
+      - source: hudi-lock
+        target: /etc/hudi/conf/hudi-defaults.conf
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./data:/opt/spark/work-dir/data
+      - airflow-state:/opt/airflow/state
+      - airflow-logs:/opt/airflow/logs
+    ports: ["127.0.0.1:8080:8080"]
+    command:
+      - bash
+      - -ec
+      - |
+        airflow db migrate
+        if ! airflow users list -o json | grep -q '"admin"'; then
+          airflow users create --username admin --password "$$ADMIN_PASSWORD" --firstname Crypto --lastname Admin --role Admin --email admin@example.org
+        fi
+        airflow scheduler &
+        airflow webserver &
+        wait -n
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health | python -c \"import json,sys; assert json.load(sys.stdin)['scheduler']['status']=='healthy'\""]
+      interval: 30s
+      start_period: 120s
+      timeout: 10s
+      retries: 5
+
+  sync:
+    <<: *runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *lake
+      PGHOST: postgres
+      PGDATABASE: crypto
+      PGUSER: crypto
+      PGPASSWORD: ${CRYPTO_DB_PASSWORD:-crypto_local}
+      READER_PASSWORD: ${GRAFANA_DB_PASSWORD:-reader_local}
+      SYNC_SECONDS: ${SYNC_SECONDS:-60}
+    volumes:
+      - ./spark:/opt/crypto:ro
+      - ./data:/opt/spark/work-dir/data:ro
+    command: ["python", "-u", "/opt/crypto/sync_grafana.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time; assert time.time()-os.stat('/tmp/sync-ok').st_mtime < 180+int(os.environ['SYNC_SECONDS'])"]
+      interval: 30s
+      start_period: 180s
+      timeout: 5s
+      retries: 3
+
+  grafana:
+    image: grafana/grafana:11.6.10
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sync:
+        condition: service_started
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      READER_PASSWORD: ${GRAFANA_DB_PASSWORD:-reader_local}
+    volumes:
+      - grafana-state:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - ./grafana/provisioning/dashboards.yml:/etc/grafana/provisioning/dashboards/crypto.yml:ro
+      - ./grafana/provisioning/datasources.yml:/etc/grafana/provisioning/datasources/crypto.yml:ro
+      - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q 'ok'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [crypto-net]
+
+# Both Spark writers must use these defaults before running concurrent compaction.
+configs:
+  hudi-lock:
+    content: |
+      hoodie.write.concurrency.mode=optimistic_concurrency_control
+      hoodie.cleaner.policy.failed.writes=LAZY
+      hoodie.write.lock.provider=org.apache.hudi.client.transaction.lock.ZookeeperBasedLockProvider
+      hoodie.write.lock.zookeeper.url=zookeeper
+      hoodie.write.lock.zookeeper.port=2181
+      hoodie.write.lock.zookeeper.base_path=/crypto/hudi
+      hoodie.write.lock.zookeeper.lock_key=crypto-lake
+      hoodie.datasource.compaction.async.enable=false
+
 volumes:
   spark-ivy2:
+  crypto-db:
+  airflow-state:
+  airflow-logs:
+  grafana-state:
 
 networks:
   crypto-net:
