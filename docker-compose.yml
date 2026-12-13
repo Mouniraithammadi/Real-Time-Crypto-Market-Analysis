@@ -130,7 +130,7 @@ services:
       - ./data:/opt/spark/work-dir/data
       - airflow-state:/opt/airflow/state
       - airflow-logs:/opt/airflow/logs
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["127.0.0.1:8085:8080"]
     command:
       - bash
       - -ec
@@ -181,7 +181,7 @@ services:
         condition: service_healthy
       sync:
         condition: service_started
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["8500:3000"]
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
