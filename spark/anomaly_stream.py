@@ -26,8 +26,8 @@ import os
 
 from pyspark.ml import PipelineModel
 from pyspark.sql import SparkSession, DataFrame
-from pyspark.sql.functions import col, lit, udf
-from pyspark.sql.types import BooleanType, DoubleType
+from pyspark.sql.functions import coalesce, col, isnan, lit, udf, when
+from pyspark.sql.types import DoubleType
 
 # ─── Configuration ────────────────────────────────────────────────────────────
 LAKE_PATH       = os.getenv("LAKE_PATH", "./data")
@@ -40,7 +40,7 @@ HUDI_ALERTS = {
     "hoodie.table.name":                            "gold_alerts",
     "hoodie.datasource.write.recordkey.field":      "record_key",
     "hoodie.datasource.write.precombine.field":     "window_end",
-    "hoodie.datasource.write.operation":            "insert",
+    "hoodie.datasource.write.operation":            "upsert",
     "hoodie.datasource.write.table.type":           "COPY_ON_WRITE",
     "hoodie.datasource.write.partitionpath.field":  "symbol",
     "hoodie.datasource.hive_sync.enable":           "false",
@@ -70,11 +70,13 @@ def load_model_and_threshold():
 
 def make_distance_udf(centers: list):
     """Create a UDF that returns the Euclidean distance from a feature vector to its centroid."""
+    plain_centers = [[float(v) for v in c] for c in centers]
+
     def _dist(features, cluster_id):
         if features is None or cluster_id is None:
             return None
-        c = centers[cluster_id]
-        return float(math.sqrt(sum((a - b) ** 2 for a, b in zip(features, c))))
+        c = plain_centers[int(cluster_id)]
+        return float(math.sqrt(sum((float(a) - b) ** 2 for a, b in zip(features, c))))
     return udf(_dist, DoubleType())
 
 
@@ -88,11 +90,18 @@ def process_batch(batch_df: DataFrame, batch_id: int, model, threshold: float) -
     if batch_df.isEmpty():
         return
 
+    sanitized_df = (
+        batch_df
+        .withColumn("return", when(col("return").isNull() | isnan(col("return")), lit(0.0)).otherwise(col("return")).cast(DoubleType()))
+        .withColumn("volatility", when(col("volatility").isNull() | isnan(col("volatility")), lit(0.0)).otherwise(col("volatility")).cast(DoubleType()))
+        .withColumn("volume_ratio", when(col("volume_ratio").isNull() | isnan(col("volume_ratio")), lit(1.0)).otherwise(col("volume_ratio")).cast(DoubleType()))
+    )
+
     kmeans_model = model.stages[-1]
     centers = kmeans_model.clusterCenters()
     dist_udf = make_distance_udf(centers)
 
-    predictions = model.transform(batch_df)
+    predictions = model.transform(sanitized_df)
 
     alerts = (
         predictions
@@ -102,9 +111,9 @@ def process_batch(batch_df: DataFrame, batch_id: int, model, threshold: float) -
         )
         .withColumn(
             "is_anomaly",
-            col("distance_to_centroid") > lit(threshold),
+            coalesce(col("distance_to_centroid") > lit(threshold), lit(False)),
         )
-        .filter(col("is_anomaly") == True)
+        .filter(col("is_anomaly") == True)  # noqa: E712
         # Keep only the columns relevant for the alerts table
         .select(
             "record_key",

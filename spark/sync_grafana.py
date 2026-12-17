@@ -131,7 +131,7 @@ def refresh(spark):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     initialize()
-    with (SparkSession.builder.master("local[2]").appName("CryptoGrafana")
+    with (SparkSession.builder.master("local[1]").config("spark.driver.memory", "460m").appName("CryptoGrafana")
           .config("spark.jars.packages", "org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1")
           .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer")
           .config("spark.sql.session.timeZone", "UTC")

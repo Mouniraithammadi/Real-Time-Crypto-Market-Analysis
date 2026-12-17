@@ -1,0 +1,15 @@
+{
+  "threshold": 3.6085978709274547,
+  "percentile": 0.99,
+  "k": 5,
+  "seed": 42,
+  "silhouette": 0.3995,
+  "training_rows": 17276,
+  "features": [
+    "return",
+    "volatility",
+    "volume_ratio"
+  ],
+  "source": "binance_rest_1m_72h_colab",
+  "trained_at_utc": "2026-12-17T21:36:04Z"
+}
