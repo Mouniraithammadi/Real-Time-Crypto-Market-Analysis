@@ -1,10 +1,8 @@
-# requirements.txt
-#
-# List all Python packages needed by producer.py.
-# Suggested dependencies (pin versions for reproducibility):
-#
-#  - websocket-client  : WebSocket connection to Binance stream
-#  - confluent-kafka   : High-performance Kafka producer client
-#      (alternative: kafka-python, but confluent-kafka is preferred for production)
-#  - python-dotenv     : Load environment variables from a .env file during local development
+# WebSocket client — persistent connection to Binance stream
+websocket-client==1.8.0
 
+# Confluent Kafka — high-performance producer (C librdkafka under the hood)
+confluent-kafka==2.4.0
+
+# Load .env file for local development without overriding shell exports
+python-dotenv==1.0.1
