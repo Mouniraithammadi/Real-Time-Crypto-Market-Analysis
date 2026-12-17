@@ -91,10 +91,28 @@ python producer.py
 docker exec -it kafka kafka-console-consumer.sh \
   --topic prix --from-beginning --bootstrap-server localhost:9092
 
-# 5. Start the Spark jobs
-spark-submit --packages org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1 spark/bronze_job.py
-spark-submit --packages org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1 spark/silver_job.py
-spark-submit --packages org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1 spark/gold_job.py
+# 5. Start the Spark jobs (inside the Spark container)
+docker exec -it spark /opt/spark/bin/spark-submit \
+  --packages org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1,org.apache.spark:spark-sql-kafka-0-10_2.12:3.4.0 \
+  spark/bronze_job.py
+
+docker exec -it spark /opt/spark/bin/spark-submit \
+  --packages org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1,org.apache.spark:spark-sql-kafka-0-10_2.12:3.4.0 \
+  spark/silver_job.py
+
+docker exec -it spark /opt/spark/bin/spark-submit \
+  --packages org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1 \
+  spark/gold_schema.py
+
+# 5b. Run Hudi storage tests (Bronze, Silver, Gold)
+docker exec -it spark /opt/spark/bin/spark-submit \
+  --packages org.apache.hudi:hudi-spark3.4-bundle_2.12:0.14.1 \
+  tests/test_hudi_storage.py
+
+# 5c. Optional: local Python virtual environment (.venv) for IDE / unit dev
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r spark/requirements.txt
 
 # 6. Open the dashboards
 # Grafana: http://localhost:3000   Airflow: http://localhost:8080
