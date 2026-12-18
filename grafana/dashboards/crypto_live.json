@@ -1,17 +1,22 @@
 {
   "uid": "crypto-live",
-  "title": "Crypto Live · Marchés et anomalies",
+  "title": "GOLD & SILVER CRYPTO ANALYTICS - REAL-TIME KMEANS ANOMALY DETECTION",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
+  "style": "dark",
   "timezone": "utc",
-  "refresh": "30s",
+  "refresh": "10s",
+  "editable": true,
+  "graphTooltip": 1,
   "tags": [
     "ADIA-13",
     "Hudi",
-    "KMeans"
+    "KMeans",
+    "Gold",
+    "Silver"
   ],
   "time": {
-    "from": "now-6h",
+    "from": "now-1h",
     "to": "now"
   },
   "timepicker": {
@@ -26,41 +31,100 @@
     "list": [
       {
         "name": "symbol",
-        "label": "Actifs · hors cartes fixes",
-        "type": "query",
+        "label": "Symbol",
+        "type": "custom",
+        "query": "BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT",
         "multi": true,
         "includeAll": true,
+        "allValue": null,
         "current": {
+          "selected": true,
           "text": "All",
           "value": "$__all"
         },
-        "refresh": 1,
-        "datasource": {
-          "type": "postgres",
-          "uid": "crypto-postgres"
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "BTCUSDT",
+            "value": "BTCUSDT"
+          },
+          {
+            "selected": false,
+            "text": "ETHUSDT",
+            "value": "ETHUSDT"
+          },
+          {
+            "selected": false,
+            "text": "BNBUSDT",
+            "value": "BNBUSDT"
+          },
+          {
+            "selected": false,
+            "text": "SOLUSDT",
+            "value": "SOLUSDT"
+          }
+        ]
+      },
+      {
+        "name": "interval",
+        "label": "Interval",
+        "type": "custom",
+        "query": "1m,5m,15m,1h",
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": "1m",
+          "value": "1m"
         },
-        "query": "SELECT 'BTCUSDT' AS symbol UNION SELECT 'ETHUSDT' UNION SELECT 'BNBUSDT' UNION SELECT 'SOLUSDT' UNION SELECT symbol FROM silver_ohlcv UNION SELECT symbol FROM gold_indicators ORDER BY 1",
-        "options": []
+        "options": [
+          {
+            "selected": true,
+            "text": "1m",
+            "value": "1m"
+          },
+          {
+            "selected": false,
+            "text": "5m",
+            "value": "5m"
+          },
+          {
+            "selected": false,
+            "text": "15m",
+            "value": "15m"
+          },
+          {
+            "selected": false,
+            "text": "1h",
+            "value": "1h"
+          }
+        ]
       }
     ]
   },
   "annotations": {
     "list": [
       {
-        "name": "KMeans",
+        "name": "Anomalie KMeans",
         "enable": true,
+        "hide": false,
         "iconColor": "#FF5370",
         "datasource": {
           "type": "postgres",
           "uid": "crypto-postgres"
         },
         "rawQuery": true,
-        "rawSql": "SELECT window_end AS time, symbol AS tags, symbol || ' · KMeans · distance ' || distance_to_centroid AS text FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) AND is_anomaly ORDER BY 1",
+        "rawSql": "SELECT window_end AS time, 'Anomalie KMeans · ' || symbol AS title, symbol AS tags, 'Anomalie KMeans (Cluster ' || COALESCE(cluster::text, '?') || ', dist ' || ROUND(COALESCE(distance_to_centroid, 0)::numeric, 3) || ')' AS text FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) AND is_anomaly = true ORDER BY window_end ASC",
         "target": {
           "refId": "Anno",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT window_end AS time, symbol AS tags, symbol || ' · KMeans · distance ' || distance_to_centroid AS text FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) AND is_anomaly ORDER BY 1"
+          "rawSql": "SELECT window_end AS time, 'Anomalie KMeans · ' || symbol AS title, symbol AS tags, 'Anomalie KMeans (Cluster ' || COALESCE(cluster::text, '?') || ', dist ' || ROUND(COALESCE(distance_to_centroid, 0)::numeric, 3) || ')' AS text FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) AND is_anomaly = true ORDER BY window_end ASC"
         }
       }
     ]
@@ -68,13 +132,13 @@
   "panels": [
     {
       "id": 1,
-      "title": "BTC / USDT · dernière clôture de la période",
+      "title": "BTC / USDT",
       "type": "stat",
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 6,
-        "h": 4
+        "h": 5
       },
       "datasource": {
         "type": "postgres",
@@ -82,7 +146,18 @@
       },
       "targets": [
         {
-          "refId": "A",
+          "refId": "Price",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "WITH recent AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'BTCUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'BTCUSDT' ORDER BY minute DESC LIMIT 60) SELECT time, \"Prix\" FROM recent UNION ALL SELECT time, \"Prix\" FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent) ORDER BY time ASC"
+        },
+        {
+          "refId": "Change",
           "datasource": {
             "type": "postgres",
             "uid": "crypto-postgres"
@@ -90,12 +165,24 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT close AS \"USDT\" FROM silver_ohlcv WHERE symbol = 'BTCUSDT' AND $__timeFilter(minute) ORDER BY minute DESC LIMIT 1"
+          "rawSql": "WITH recent AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'BTCUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'BTCUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT 100.0 * ((SELECT close FROM src ORDER BY minute DESC LIMIT 1) / NULLIF((SELECT open FROM src ORDER BY minute ASC LIMIT 1), 0) - 1.0) AS \"Var\""
+        },
+        {
+          "refId": "Volume",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH recent AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'BTCUSDT' AND $__timeFilter(minute)), fallback AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'BTCUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT COALESCE(SUM(volume), 0) AS \"Vol BTC\" FROM src"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currency:USDT",
+          "decimals": 2,
+          "noValue": "0.00",
           "color": {
             "mode": "thresholds"
           },
@@ -103,14 +190,92 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#F7931A",
                 "value": null
               }
             ]
-          },
-          "noValue": "No data"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prix"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: USDT"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F7931A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Var"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#F2495C",
+                      "value": null
+                    },
+                    {
+                      "color": "#73BF69",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Vol BTC"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9EA5B1"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -120,20 +285,22 @@
           "fields": "",
           "values": false
         },
+        "orientation": "horizontal",
         "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "value_and_name"
       }
     },
     {
       "id": 2,
-      "title": "ETH / USDT · dernière clôture de la période",
+      "title": "ETH / USDT",
       "type": "stat",
       "gridPos": {
         "x": 6,
         "y": 0,
         "w": 6,
-        "h": 4
+        "h": 5
       },
       "datasource": {
         "type": "postgres",
@@ -141,7 +308,18 @@
       },
       "targets": [
         {
-          "refId": "A",
+          "refId": "Price",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "WITH recent AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'ETHUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'ETHUSDT' ORDER BY minute DESC LIMIT 60) SELECT time, \"Prix\" FROM recent UNION ALL SELECT time, \"Prix\" FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent) ORDER BY time ASC"
+        },
+        {
+          "refId": "Change",
           "datasource": {
             "type": "postgres",
             "uid": "crypto-postgres"
@@ -149,12 +327,24 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT close AS \"USDT\" FROM silver_ohlcv WHERE symbol = 'ETHUSDT' AND $__timeFilter(minute) ORDER BY minute DESC LIMIT 1"
+          "rawSql": "WITH recent AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'ETHUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'ETHUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT 100.0 * ((SELECT close FROM src ORDER BY minute DESC LIMIT 1) / NULLIF((SELECT open FROM src ORDER BY minute ASC LIMIT 1), 0) - 1.0) AS \"Var\""
+        },
+        {
+          "refId": "Volume",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH recent AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'ETHUSDT' AND $__timeFilter(minute)), fallback AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'ETHUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT COALESCE(SUM(volume), 0) AS \"Vol ETH\" FROM src"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currency:USDT",
+          "decimals": 2,
+          "noValue": "0.00",
           "color": {
             "mode": "thresholds"
           },
@@ -162,14 +352,92 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#3C7EFF",
                 "value": null
               }
             ]
-          },
-          "noValue": "No data"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prix"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: USDT"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3C7EFF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Var"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#F2495C",
+                      "value": null
+                    },
+                    {
+                      "color": "#73BF69",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Vol ETH"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9EA5B1"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -179,20 +447,22 @@
           "fields": "",
           "values": false
         },
+        "orientation": "horizontal",
         "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "value_and_name"
       }
     },
     {
       "id": 3,
-      "title": "BNB / USDT · dernière clôture de la période",
+      "title": "BNB / USDT",
       "type": "stat",
       "gridPos": {
         "x": 12,
         "y": 0,
         "w": 6,
-        "h": 4
+        "h": 5
       },
       "datasource": {
         "type": "postgres",
@@ -200,7 +470,18 @@
       },
       "targets": [
         {
-          "refId": "A",
+          "refId": "Price",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "WITH recent AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'BNBUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'BNBUSDT' ORDER BY minute DESC LIMIT 60) SELECT time, \"Prix\" FROM recent UNION ALL SELECT time, \"Prix\" FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent) ORDER BY time ASC"
+        },
+        {
+          "refId": "Change",
           "datasource": {
             "type": "postgres",
             "uid": "crypto-postgres"
@@ -208,12 +489,24 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT close AS \"USDT\" FROM silver_ohlcv WHERE symbol = 'BNBUSDT' AND $__timeFilter(minute) ORDER BY minute DESC LIMIT 1"
+          "rawSql": "WITH recent AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'BNBUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'BNBUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT 100.0 * ((SELECT close FROM src ORDER BY minute DESC LIMIT 1) / NULLIF((SELECT open FROM src ORDER BY minute ASC LIMIT 1), 0) - 1.0) AS \"Var\""
+        },
+        {
+          "refId": "Volume",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH recent AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'BNBUSDT' AND $__timeFilter(minute)), fallback AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'BNBUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT COALESCE(SUM(volume), 0) AS \"Vol BNB\" FROM src"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currency:USDT",
+          "decimals": 2,
+          "noValue": "0.00",
           "color": {
             "mode": "thresholds"
           },
@@ -221,14 +514,92 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#F3BA2F",
                 "value": null
               }
             ]
-          },
-          "noValue": "No data"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prix"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: USDT"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F3BA2F"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Var"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#F2495C",
+                      "value": null
+                    },
+                    {
+                      "color": "#73BF69",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Vol BNB"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9EA5B1"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -238,20 +609,22 @@
           "fields": "",
           "values": false
         },
+        "orientation": "horizontal",
         "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "value_and_name"
       }
     },
     {
       "id": 4,
-      "title": "SOL / USDT · dernière clôture de la période",
+      "title": "SOL / USDT",
       "type": "stat",
       "gridPos": {
         "x": 18,
         "y": 0,
         "w": 6,
-        "h": 4
+        "h": 5
       },
       "datasource": {
         "type": "postgres",
@@ -259,7 +632,18 @@
       },
       "targets": [
         {
-          "refId": "A",
+          "refId": "Price",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "WITH recent AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'SOLUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute AS time, close AS \"Prix\" FROM silver_ohlcv WHERE symbol = 'SOLUSDT' ORDER BY minute DESC LIMIT 60) SELECT time, \"Prix\" FROM recent UNION ALL SELECT time, \"Prix\" FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent) ORDER BY time ASC"
+        },
+        {
+          "refId": "Change",
           "datasource": {
             "type": "postgres",
             "uid": "crypto-postgres"
@@ -267,12 +651,24 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT close AS \"USDT\" FROM silver_ohlcv WHERE symbol = 'SOLUSDT' AND $__timeFilter(minute) ORDER BY minute DESC LIMIT 1"
+          "rawSql": "WITH recent AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'SOLUSDT' AND $__timeFilter(minute)), fallback AS (SELECT minute, open, close FROM silver_ohlcv WHERE symbol = 'SOLUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT 100.0 * ((SELECT close FROM src ORDER BY minute DESC LIMIT 1) / NULLIF((SELECT open FROM src ORDER BY minute ASC LIMIT 1), 0) - 1.0) AS \"Var\""
+        },
+        {
+          "refId": "Volume",
+          "datasource": {
+            "type": "postgres",
+            "uid": "crypto-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH recent AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'SOLUSDT' AND $__timeFilter(minute)), fallback AS (SELECT volume FROM silver_ohlcv WHERE symbol = 'SOLUSDT' ORDER BY minute DESC LIMIT 60), src AS (SELECT * FROM recent UNION ALL SELECT * FROM fallback WHERE NOT EXISTS (SELECT 1 FROM recent)) SELECT COALESCE(SUM(volume), 0) AS \"Vol SOL\" FROM src"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currency:USDT",
+          "decimals": 2,
+          "noValue": "0.00",
           "color": {
             "mode": "thresholds"
           },
@@ -280,14 +676,92 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#9945FF",
                 "value": null
               }
             ]
-          },
-          "noValue": "No data"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prix"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: USDT"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9945FF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Var"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#F2495C",
+                      "value": null
+                    },
+                    {
+                      "color": "#73BF69",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Vol SOL"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9EA5B1"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -297,20 +771,22 @@
           "fields": "",
           "values": false
         },
+        "orientation": "horizontal",
         "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "value_and_name"
       }
     },
     {
       "id": 5,
-      "title": "Clôtures 1 min · USDT",
-      "type": "timeseries",
+      "title": "Clôtures 1 min & SMA / EMA",
+      "type": "candlestick",
       "gridPos": {
         "x": 0,
-        "y": 4,
-        "w": 15,
-        "h": 9
+        "y": 5,
+        "w": 14,
+        "h": 10
       },
       "datasource": {
         "type": "postgres",
@@ -318,65 +794,106 @@
       },
       "targets": [
         {
-          "refId": "A",
+          "refId": "OHLC",
           "datasource": {
             "type": "postgres",
             "uid": "crypto-postgres"
           },
           "rawQuery": true,
           "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT minute AS time, symbol AS metric, close AS value FROM silver_ohlcv WHERE $__timeFilter(minute) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1,2"
+          "format": "table",
+          "rawSql": "WITH RECURSIVE target_symbol AS (SELECT CASE WHEN (SELECT count(*) FROM unnest(ARRAY[${symbol:sqlstring}]::text[])) > 1 THEN 'BTCUSDT' ELSE (ARRAY[${symbol:sqlstring}]::text[])[1] END AS sym), candles AS MATERIALIZED (SELECT s.minute, s.open, s.high, s.low, s.close::double precision AS close, row_number() OVER (ORDER BY s.minute) AS n FROM silver_ohlcv s CROSS JOIN target_symbol t WHERE s.symbol = t.sym AND $__timeFilter(s.minute)), ema_series AS (SELECT minute, close AS ema, n FROM candles WHERE n = 1 UNION ALL SELECT c.minute, (c.close + 2.0 * e.ema) / 3.0, c.n FROM ema_series e JOIN candles c ON c.n = e.n + 1) SELECT c.minute AS time, c.open, c.high, c.low, c.close, g.sma AS \"SMA\", e.ema AS \"EMA\" FROM candles c LEFT JOIN ema_series e ON e.minute = c.minute LEFT JOIN gold_indicators g ON g.window_end = c.minute AND g.symbol = (SELECT sym FROM target_symbol) ORDER BY c.minute ASC"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currency:USDT",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
+          "unit": "suffix: USDT",
+          "decimals": 2,
           "custom": {
             "lineWidth": 2,
-            "fillOpacity": 9,
-            "showPoints": "never",
-            "spanNulls": false
+            "lineInterpolation": "smooth",
+            "spanNulls": true
           },
           "noValue": "No data"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SMA"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F3BA2F"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "EMA"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3C7EFF"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          }
+        ]
       },
       "options": {
+        "mode": "candles",
+        "candleStyle": "candles",
+        "colorStrategy": "open-close",
+        "colors": {
+          "up": "#73BF69",
+          "down": "#F2495C",
+          "flat": "#9EA5B1"
+        },
+        "fields": {
+          "time": "time",
+          "open": "open",
+          "high": "high",
+          "low": "low",
+          "close": "close"
+        },
+        "includeAllFields": true,
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull"
-          ]
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "none"
         }
       }
     },
     {
       "id": 6,
-      "title": "Performance cumulée · depuis le début de la période",
+      "title": "Performance Cumulée (%) - 1 min",
       "type": "timeseries",
       "gridPos": {
-        "x": 15,
-        "y": 4,
-        "w": 9,
-        "h": 9
+        "x": 14,
+        "y": 5,
+        "w": 10,
+        "h": 10
       },
       "datasource": {
         "type": "postgres",
@@ -392,41 +909,95 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT minute AS time, symbol AS metric, 100*(close/NULLIF(first_value(open) OVER (PARTITION BY symbol ORDER BY minute),0)-1) AS value FROM silver_ohlcv WHERE $__timeFilter(minute) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1,2"
+          "rawSql": "SELECT minute AS time, symbol AS metric, 100.0 * (close / NULLIF(first_value(open) OVER (PARTITION BY symbol ORDER BY minute), 0) - 1.0) AS value FROM silver_ohlcv WHERE $__timeFilter(minute) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1, 2"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
+          "decimals": 2,
           "color": {
             "mode": "palette-classic"
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
           "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
-            "fillOpacity": 9,
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false
           },
           "noValue": "No data"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "BTCUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F7931A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ETHUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3C7EFF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "BNBUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F3BA2F"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SOLUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9945FF"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull"
-          ]
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
@@ -436,12 +1007,12 @@
     },
     {
       "id": 7,
-      "title": "SMA Gold et EMA 5 · EMA calculée sur les clôtures 1 min",
+      "title": "Volatilité Gold (Écart-type / Prix moyen)",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 13,
-        "w": 15,
+        "y": 15,
+        "w": 8,
         "h": 9
       },
       "datasource": {
@@ -458,41 +1029,95 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "WITH RECURSIVE candles AS MATERIALIZED (\n SELECT minute, symbol, close::double precision AS price, row_number() OVER (PARTITION BY symbol ORDER BY minute) AS n FROM silver_ohlcv WHERE $__timeFilter(minute) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[])\n), series AS (\n SELECT minute,symbol,price AS ema,n FROM candles WHERE n=1\n UNION ALL\n SELECT c.minute,c.symbol,(c.price+2*e.ema)/3,c.n FROM series e JOIN candles c ON c.symbol=e.symbol AND c.n=e.n+1\n)\nSELECT minute AS time, symbol || ' EMA' AS metric, ema AS value FROM series\nUNION ALL SELECT window_end, symbol || ' SMA', sma FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1,2"
+          "rawSql": "SELECT window_end AS time, symbol AS metric, volatility AS value FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1, 2"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currency:USDT",
+          "unit": "percentunit",
+          "decimals": 2,
           "color": {
             "mode": "palette-classic"
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
           "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
-            "fillOpacity": 9,
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
             "showPoints": "never",
             "spanNulls": false
           },
           "noValue": "No data"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "BTCUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F7931A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ETHUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3C7EFF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "BNBUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F3BA2F"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SOLUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9945FF"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull"
-          ]
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
@@ -502,12 +1127,12 @@
     },
     {
       "id": 8,
-      "title": "Volatilité Gold · écart-type / prix moyen",
+      "title": "Volume 1 min (Silver Layer)",
       "type": "timeseries",
       "gridPos": {
-        "x": 15,
-        "y": 13,
-        "w": 9,
+        "x": 8,
+        "y": 15,
+        "w": 8,
         "h": 9
       },
       "datasource": {
@@ -524,41 +1149,93 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT window_end AS time, symbol AS metric, volatility AS value FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1,2"
+          "rawSql": "SELECT minute AS time, symbol AS metric, volume AS value FROM silver_ohlcv WHERE $__timeFilter(minute) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1, 2"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "unit": "short",
           "color": {
             "mode": "palette-classic"
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
           "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 9,
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "barAlignment": 0,
             "showPoints": "never",
             "spanNulls": false
           },
           "noValue": "No data"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "BTCUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F7931A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ETHUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3C7EFF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "BNBUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F3BA2F"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SOLUSDT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9945FF"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
-          "calcs": [
-            "lastNotNull"
-          ]
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
@@ -568,264 +1245,13 @@
     },
     {
       "id": 9,
-      "title": "Volume échangé · unités de chaque actif",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "crypto-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "crypto-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT minute AS time, symbol AS metric, volume AS value FROM silver_ohlcv WHERE $__timeFilter(minute) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY 1,2"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 9,
-            "showPoints": "never",
-            "spanNulls": false
-          },
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 10,
-      "title": "Anomalies KMeans · période sélectionnée",
-      "type": "stat",
-      "gridPos": {
-        "x": 12,
-        "y": 22,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "crypto-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "crypto-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT count(*) FILTER (WHERE is_anomaly) AS anomalies FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) HAVING count(is_anomaly) > 0"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
-      }
-    },
-    {
-      "id": 11,
-      "title": "Alerte · ≥ 6 anomalies / actif · 15 dernières min",
-      "type": "stat",
-      "gridPos": {
-        "x": 18,
-        "y": 22,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "crypto-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "crypto-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT max(total) AS peak FROM (SELECT symbol,count(*) FILTER (WHERE is_anomaly) AS total FROM gold_indicators WHERE window_end BETWEEN now()-interval '15 minutes' AND now() AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) GROUP BY symbol HAVING count(is_anomaly) > 0) a HAVING count(*) > 0"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 6
-              }
-            ]
-          },
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
-      }
-    },
-    {
-      "id": 12,
-      "title": "Alerte · mouvement absolu ≥ 2 % en 1 min · 5 dernières min",
-      "type": "stat",
-      "gridPos": {
-        "x": 12,
-        "y": 26,
-        "w": 12,
-        "h": 4
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "crypto-postgres"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "crypto-postgres"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table",
-          "rawSql": "SELECT max(abs(100*(close-open)/NULLIF(open,0))) AS peak FROM silver_ohlcv WHERE minute BETWEEN now()-interval '5 minutes' AND now() AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) HAVING count(close/NULLIF(open,0)) > 0"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 2
-              }
-            ]
-          },
-          "noValue": "No data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto"
-      }
-    },
-    {
-      "id": 13,
-      "title": "Événements KMeans · 100 derniers signaux",
+      "title": "Alertes Anomalies KMeans (Tableau Gold)",
       "type": "table",
       "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 24,
-        "h": 8
+        "x": 16,
+        "y": 15,
+        "w": 8,
+        "h": 9
       },
       "datasource": {
         "type": "postgres",
@@ -841,30 +1267,88 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT window_end AS \"Date\",symbol AS \"Actif\",cluster AS \"Cluster\",distance_to_centroid AS \"Distance\",volatility AS \"Volatilité\" FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) AND is_anomaly ORDER BY window_end DESC LIMIT 100"
+          "rawSql": "SELECT window_end AS \"Heure\", symbol AS \"Crypto\", 'Cluster ' || COALESCE(cluster::text, '-') AS \"Cluster\", ROUND(COALESCE(distance_to_centroid, 0)::numeric, 3) AS \"Distance\", CASE WHEN is_anomaly THEN 'ANOMALIE' ELSE 'Normal' END AS \"Statut\" FROM gold_indicators WHERE $__timeFilter(window_end) AND symbol = ANY(ARRAY[${symbol:sqlstring}]::text[]) ORDER BY window_end DESC LIMIT 20"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
           },
           "noValue": "No data"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Heure"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Distance"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Statut"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ANOMALIE": {
+                        "color": "#F2495C",
+                        "index": 0,
+                        "text": "ANOMALIE"
+                      },
+                      "Normal": {
+                        "color": "#73BF69",
+                        "index": 1,
+                        "text": "Normal"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "showHeader": true
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       }
     }
   ]
