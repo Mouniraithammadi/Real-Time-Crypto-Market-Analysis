@@ -1,13 +1,2 @@
-<<<<<<< HEAD
-websocket-client>=1.7.0
-kafka-python-ng>=2.2.2
-=======
-# WebSocket client — persistent connection to Binance stream
 websocket-client==1.8.0
-
-# Confluent Kafka — high-performance producer (C librdkafka under the hood)
-confluent-kafka==2.4.0
-
-# Load .env file for local development without overriding shell exports
-python-dotenv==1.0.1
->>>>>>> b3909de9a2b8c1a8dd98c14733c2d0ddb460361a
+kafka-python-ng==2.2.2
