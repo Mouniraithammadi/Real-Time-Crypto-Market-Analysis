@@ -220,8 +220,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-config.bat
-node_modules
 
 # Local virtual environment & Spark Ivy cache
 .venv/
