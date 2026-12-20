@@ -220,8 +220,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-config.bat
-node_modules
 
 # Local virtual environment & Spark Ivy cache
 .venv/
@@ -235,3 +233,5 @@ data/silver/*
 data/gold/*
 !data/gold/.gitkeep
 data/_checkpoints/
+config.bat
+node_modules
