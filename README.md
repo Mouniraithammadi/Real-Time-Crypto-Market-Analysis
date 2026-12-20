@@ -4,25 +4,29 @@ A streaming data pipeline that ingests live crypto prices from Binance, stores t
 
 > Analysis project only. Nothing here is investment advice.
 
+## Trace a tick through the pipeline
+
+| Checkpoint | Source | What to inspect |
+| --- | --- | --- |
+| Ingestion | [producer.py](producer/producer.py) | Symbol, price and event timestamp on the `prix` topic |
+| Storage | [Bronze](spark/bronze_job.py) and [Silver](spark/silver_job.py) | Whether the same symbol and timestamp survive ingestion and cleaning |
+| Aggregation | [Gold](spark/gold_job.py) | The event-time window containing the tick |
+| Visualization | [Grafana sync](spark/sync_grafana.py) | Whether the dashboard time range includes the completed window |
+
+For repeatable local checks, see [the mock producer](tests/mock_producer.py) and [the Hudi reader](tests/read_hudi.py). If Bronze contains recent rows but a chart is empty, inspect watermark progress and window completion before restarting ingestion.
+
 ## Architecture
 
-```
-Binance WebSocket
-       |
-       v
-Python producer ---> Kafka (topic "prix")
-                           |
-                           v
-              Spark Structured Streaming
-              (windows + watermark, KMeans, SQL)
-                           |
-                           v
-        Hudi lakehouse: Bronze -> Silver -> Gold
-                           |
-              +------------+------------+
-              v                         v
-          Grafana                 Airflow (daily)
-   (live charts, alerts)    (compaction, quality, report)
+```mermaid
+flowchart TD
+    B[Binance WebSocket] --> P[Python producer]
+    P --> K[Kafka prix]
+    K --> S[Spark Structured Streaming]
+    S --> R[Hudi Bronze]
+    R --> C[Hudi Silver]
+    C --> G[Hudi Gold]
+    G --> D[Grafana]
+    G --> A[Daily Airflow maintenance]
 ```
 
 | Layer | Tool | Role |
@@ -212,3 +216,7 @@ Suggested order: Part 1 and Part 2 (Bronze) in parallel, then Part 3 streaming i
 ## Disclaimer
 
 This project is for data analysis and learning purposes. It does not constitute investment advice.
+
+---
+
+**Topics** · [data-engineering](https://github.com/topics/data-engineering) · [kafka](https://github.com/topics/kafka) · [spark-structured-streaming](https://github.com/topics/spark-structured-streaming) · [apache-hudi](https://github.com/topics/apache-hudi) · [airflow](https://github.com/topics/airflow) · [grafana](https://github.com/topics/grafana) · [python](https://github.com/topics/python) · [binance](https://github.com/topics/binance)
